@@ -14,13 +14,18 @@ export function garmentMesh(prefix: string) {
     long = prefix === "trousers-";
   const vertices: number[] = [],
     indices: number[] = [];
+  // The collar and shoulders reach just past the photograph, whose own
+  // outline then trims them, instead of squaring the neck off.
   const width: Profile = shirt
     ? [
-        [0, 0.088],
-        [0.06, 0.1],
-        [0.13, 0.206],
-        [0.17, 0.25],
-        [0.26, 0.246],
+        [0, 0.092],
+        [0.05, 0.126],
+        [0.08, 0.188],
+        [0.12, 0.276],
+        [0.15, 0.296],
+        [0.2, 0.304],
+        [0.23, 0.296],
+        [0.3, 0.242],
         [0.5, 0.215],
         [0.8, 0.225],
         [1, 0.244],

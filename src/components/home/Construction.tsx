@@ -149,7 +149,7 @@ function Chapter({ chapter, open }: Props & { chapter: number }) {
               open(
                 index,
                 root.current!.querySelector<HTMLImageElement>(
-                  ".turntable img.active",
+                  ".turntable > img.active",
                 )!,
               )
             }
@@ -177,7 +177,22 @@ function Chapter({ chapter, open }: Props & { chapter: number }) {
               className={0 === i ? "active" : ""}
             />
           ))}
-          <span aria-hidden="true" className="leader" key={step} />
+          <span aria-hidden="true" className="callout">
+            <i className="craftPin" />
+            <i className="leader" key={step} />
+          </span>
+          <span aria-hidden="true" className="craftLoupe">
+            {details.map(([label], i) => (
+              <img
+                key={label}
+                alt=""
+                loading="lazy"
+                src={photo(prefix + "detail-" + i)}
+                draggable={false}
+                className={step === i ? "on" : ""}
+              />
+            ))}
+          </span>
           <span className="rotateHint">↔ Drag to rotate</span>
         </div>
         <div className="craftNotes">

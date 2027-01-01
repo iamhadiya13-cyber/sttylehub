@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "npx tsx --env-file=.env.local scripts/seed.ts",
-    "test": "node tests/run-workflows.js",
+    "test": "node tests/run-workflows.js && node tests/run-workflows.js money",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "clean:next": "node scripts/clean-next.mjs"
   },

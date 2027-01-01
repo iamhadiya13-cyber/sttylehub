@@ -8,11 +8,7 @@ import { Review } from "@/lib/models/Review";
 import { DailyStat } from "@/lib/models/DailyStat";
 import { SellerDailyStat } from "@/lib/models/SellerDailyStat";
 import { assertCouponPerUserLimitAvailable } from "@/lib/services/coupon.service";
-import {
-  getTotalStock,
-  isVariantActive,
-  resolveVariant,
-} from "@/lib/product-variants";
+import { getTotalStock, isVariantActive, resolveVariant } from "@/lib/product-variants";
 
 export function toObjectId(id: string) {
   return new Types.ObjectId(id);
@@ -105,7 +101,9 @@ export async function calculateCouponDiscount({
   }
 
   if (coupon.applicableCategories.length > 0) {
-    const match = coupon.applicableCategories.some((categoryId: Types.ObjectId) => categoryIds.includes(categoryId.toString()));
+    const match = coupon.applicableCategories.some((categoryId: Types.ObjectId) =>
+      categoryIds.includes(categoryId.toString()),
+    );
     if (!match) {
       throw new Error("Coupon is not applicable to these products");
     }
@@ -126,8 +124,13 @@ export async function calculateCouponDiscount({
     if (coupon.audienceType === "second_order" && completedOrders !== 1) {
       throw new Error("This coupon is only valid on your second order");
     }
-    if (coupon.audienceType === "repeat_customer" && completedOrders < Math.max(coupon.minCompletedOrders || 2, 2)) {
-      throw new Error(`This coupon requires at least ${Math.max(coupon.minCompletedOrders || 2, 2)} completed orders`);
+    if (
+      coupon.audienceType === "repeat_customer" &&
+      completedOrders < Math.max(coupon.minCompletedOrders || 2, 2)
+    ) {
+      throw new Error(
+        `This coupon requires at least ${Math.max(coupon.minCompletedOrders || 2, 2)} completed orders`,
+      );
     }
     if (coupon.minCompletedOrders > 0 && completedOrders < coupon.minCompletedOrders) {
       throw new Error(`This coupon requires at least ${coupon.minCompletedOrders} completed orders`);
@@ -217,8 +220,7 @@ export async function applyOrderInventoryDeductions(
   session?: ClientSession,
 ) {
   for (const item of items) {
-    const productId =
-      typeof item.product === "string" ? item.product : item.product.toString();
+    const productId = typeof item.product === "string" ? item.product : item.product.toString();
 
     let variantId = item.variantId;
 
@@ -246,8 +248,7 @@ export async function applyOrderInventoryDeductions(
     const updatedProduct = await Product.findOneAndUpdate(
       {
         _id: productId,
-        "variants._id": variantId,
-        "variants.stock": { $gte: item.qty },
+        variants: { $elemMatch: { _id: variantId, isActive: { $ne: false }, stock: { $gte: item.qty } } },
       },
       {
         $inc: {

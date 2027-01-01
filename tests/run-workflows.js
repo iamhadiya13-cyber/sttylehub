@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 
+if (process.argv[2] === "money") process.env.NODE_ENV = "production";
 const Module = require("node:module");
 const path = require("node:path");
 
@@ -22,4 +23,5 @@ require("ts-node").register({
   },
 });
 
-require("./workflows.ts");
+if (process.argv[2] === "replica") require("./replica.ts");
+else require(process.argv[2] === "money" ? "./money.ts" : "./workflows.ts");

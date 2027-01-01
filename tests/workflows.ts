@@ -9,10 +9,7 @@ import { Product } from "../src/lib/models/Product";
 import { Review } from "../src/lib/models/Review";
 import { Seller } from "../src/lib/models/Seller";
 import { User } from "../src/lib/models/User";
-import {
-  calculateCouponDiscountValue,
-  validateCouponForContext,
-} from "../src/lib/services/coupon.service";
+import { calculateCouponDiscountValue, validateCouponForContext } from "../src/lib/services/coupon.service";
 import {
   confirmOrderPayment,
   createOrderForUser,
@@ -20,10 +17,7 @@ import {
 } from "../src/lib/services/order.service";
 import { approveReviewById } from "../src/lib/services/review.service";
 import { applyOrderInventoryDeductions } from "../src/lib/route-utils";
-import {
-  approveSellerApplication,
-  submitSellerApplication,
-} from "../src/lib/services/seller.service";
+import { approveSellerApplication, submitSellerApplication } from "../src/lib/services/seller.service";
 import { restoreAll, stubMethod } from "./helpers";
 
 function createMockSession() {
@@ -51,18 +45,23 @@ async function main() {
 
     try {
       restorers.push(
-        stubMethod(Coupon, "findOne", async () => ({
-          _id: "coupon-1",
-          code: "NEW100",
-          isActive: true,
-          audienceType: "new_user",
-          usageLimit: 0,
-          usedCount: 0,
-          minOrderAmount: 0,
-          perUserLimit: 0,
-          discountType: "flat",
-          discountValue: 100,
-        }) as never),
+        stubMethod(
+          Coupon,
+          "findOne",
+          async () =>
+            ({
+              _id: "coupon-1",
+              code: "NEW100",
+              isActive: true,
+              audienceType: "new_user",
+              usageLimit: 0,
+              usedCount: 0,
+              minOrderAmount: 0,
+              perUserLimit: 0,
+              discountType: "flat",
+              discountValue: 100,
+            }) as never,
+        ),
       );
       restorers.push(stubMethod(Order, "countDocuments", async () => 2 as never));
 
@@ -93,23 +92,26 @@ async function main() {
 
     try {
       restorers.push(
-        stubMethod(Coupon, "findOne", async () => ({
-          _id: "coupon-1",
-          code: "ONCEONLY",
-          isActive: true,
-          audienceType: "all",
-          usageLimit: 0,
-          usedCount: 0,
-          minOrderAmount: 0,
-          perUserLimit: 1,
-          discountType: "flat",
-          discountValue: 150,
-        }) as never),
+        stubMethod(
+          Coupon,
+          "findOne",
+          async () =>
+            ({
+              _id: "coupon-1",
+              code: "ONCEONLY",
+              isActive: true,
+              audienceType: "all",
+              usageLimit: 0,
+              usedCount: 0,
+              minOrderAmount: 0,
+              perUserLimit: 1,
+              discountType: "flat",
+              discountValue: 150,
+            }) as never,
+        ),
       );
       restorers.push(stubMethod(Order, "countDocuments", async () => 0 as never));
-      restorers.push(
-        stubMethod(CouponRedemption, "countDocuments", async () => 1 as never),
-      );
+      restorers.push(stubMethod(CouponRedemption, "countDocuments", async () => 1 as never));
 
       await assert.rejects(
         () =>
@@ -214,6 +216,9 @@ async function main() {
   await run("checkout workflow creates order with expected totals", async () => {
     const restorers: Array<() => void> = [];
     let createdOrder: any;
+    restorers.push(
+      stubMethod(Product, "findOneAndUpdate", () => ({ select: async () => ({ title: "reserved" }) })),
+    );
 
     try {
       restorers.push(stubMethod(mongoose, "startSession", (async () => createMockSession()) as never));
@@ -234,6 +239,7 @@ async function main() {
                 size: "M",
                 color: { name: "Black", hex: "#000000" },
                 stock: 10,
+                _id: "variant-1",
                 sku: "SKU1",
                 price: null,
               },
@@ -431,6 +437,7 @@ async function main() {
                 size: "M",
                 color: { name: "Black", hex: "#000000" },
                 stock: 4,
+                _id: "variant-1",
                 sku: "SKU1",
                 price: null,
               },
@@ -568,6 +575,9 @@ async function main() {
   await run("order creation rejects invalid items and succeeds after correction", async () => {
     const restorers: Array<() => void> = [];
     let createdOrder: any;
+    restorers.push(
+      stubMethod(Product, "findOneAndUpdate", () => ({ select: async () => ({ title: "reserved" }) })),
+    );
 
     try {
       restorers.push(stubMethod(mongoose, "startSession", (async () => createMockSession()) as never));
@@ -590,6 +600,7 @@ async function main() {
                 size: "M",
                 color: { name: "Black", hex: "#000000" },
                 stock: 2,
+                _id: "variant-1",
                 sku: "SKU1",
                 price: null,
               },
@@ -736,9 +747,14 @@ async function main() {
         })) as never),
       );
       restorers.push(
-        stubMethod(Product, "findOneAndUpdate", ((query: Record<string, unknown>, update: Record<string, unknown>) => {
-          const variantId = String(query["variants._id"] ?? "");
-          const minimumStock = Number((query["variants.stock"] as { $gte?: number })?.$gte ?? 0);
+        stubMethod(Product, "findOneAndUpdate", ((
+          query: Record<string, unknown>,
+          update: Record<string, unknown>,
+        ) => {
+          const {
+            _id: variantId,
+            stock: { $gte: minimumStock },
+          } = (query.variants as any).$elemMatch;
           const variant = productDoc.variants.find((entry) => entry._id === variantId);
 
           if (!variant || variant.stock < minimumStock) {
@@ -773,109 +789,115 @@ async function main() {
     }
   });
 
-  await run("order creation uses variant snapshot prices for two variants from the same product", async () => {
-    const restorers: Array<() => void> = [];
-    let createdOrder: any;
-
-    try {
-      restorers.push(stubMethod(mongoose, "startSession", (async () => createMockSession()) as never));
+  await run(
+    "order creation uses variant snapshot prices for two variants from the same product",
+    async () => {
+      const restorers: Array<() => void> = [];
+      let createdOrder: any;
       restorers.push(
-        stubMethod(Product, "find", (async () => [
-          {
-            _id: "prod-1",
-            id: "prod-1",
-            title: "Variant Jacket",
-            slug: "variant-jacket",
-            images: ["/jacket.jpg"],
-            price: 3399,
-            discountPrice: 2799,
-            seller: "seller-1",
-            category: "cat-1",
-            isPublished: true,
-            acceptedPayments: { razorpay: true, stripe: true, cod: true },
-            variants: [
-              {
-                _id: "var-black-s",
-                size: "S",
-                color: { name: "Black", hex: "#000000" },
-                stock: 5,
-                sku: "JACKET-BLK-S",
-                price: 2799,
-                compareAtPrice: 3399,
-                isActive: true,
-              },
-              {
-                _id: "var-white-m",
-                size: "M",
-                color: { name: "White", hex: "#ffffff" },
-                stock: 5,
-                sku: "JACKET-WHT-M",
-                price: 2999,
-                compareAtPrice: 3499,
-                isActive: true,
-              },
-            ],
-          },
-        ]) as never),
+        stubMethod(Product, "findOneAndUpdate", () => ({ select: async () => ({ title: "reserved" }) })),
       );
-      restorers.push(
-        stubMethod(User, "findById", ((id: string) => ({
-          select: async () => ({
-            _id: id,
-            name: "Checkout User",
-            email: "buyer@example.com",
-            addresses: {
-              id: (addressId: string) =>
-                addressId === "addr-1"
-                  ? {
-                      _id: "addr-1",
-                      street: "12 Street",
-                      city: "Mumbai",
-                      state: "MH",
-                      pincode: "400001",
-                      country: "India",
-                    }
-                  : null,
+
+      try {
+        restorers.push(stubMethod(mongoose, "startSession", (async () => createMockSession()) as never));
+        restorers.push(
+          stubMethod(Product, "find", (async () => [
+            {
+              _id: "prod-1",
+              id: "prod-1",
+              title: "Variant Jacket",
+              slug: "variant-jacket",
+              images: ["/jacket.jpg"],
+              price: 3399,
+              discountPrice: 2799,
+              seller: "seller-1",
+              category: "cat-1",
+              isPublished: true,
+              acceptedPayments: { razorpay: true, stripe: true, cod: true },
+              variants: [
+                {
+                  _id: "var-black-s",
+                  size: "S",
+                  color: { name: "Black", hex: "#000000" },
+                  stock: 5,
+                  sku: "JACKET-BLK-S",
+                  price: 2799,
+                  compareAtPrice: 3399,
+                  isActive: true,
+                },
+                {
+                  _id: "var-white-m",
+                  size: "M",
+                  color: { name: "White", hex: "#ffffff" },
+                  stock: 5,
+                  sku: "JACKET-WHT-M",
+                  price: 2999,
+                  compareAtPrice: 3499,
+                  isActive: true,
+                },
+              ],
             },
-          }),
-        })) as never),
-      );
-      restorers.push(
-        stubMethod(Order, "create", (async (payload: Array<Record<string, unknown>>) => {
-          createdOrder = { _id: "order-1", ...payload[0], items: payload[0].items };
-          return [createdOrder];
-        }) as never),
-      );
-      restorers.push(stubMethod(Order, "findOne", (async () => null) as never));
+          ]) as never),
+        );
+        restorers.push(
+          stubMethod(User, "findById", ((id: string) => ({
+            select: async () => ({
+              _id: id,
+              name: "Checkout User",
+              email: "buyer@example.com",
+              addresses: {
+                id: (addressId: string) =>
+                  addressId === "addr-1"
+                    ? {
+                        _id: "addr-1",
+                        street: "12 Street",
+                        city: "Mumbai",
+                        state: "MH",
+                        pincode: "400001",
+                        country: "India",
+                      }
+                    : null,
+              },
+            }),
+          })) as never),
+        );
+        restorers.push(
+          stubMethod(Order, "create", (async (payload: Array<Record<string, unknown>>) => {
+            createdOrder = { _id: "order-1", ...payload[0], items: payload[0].items };
+            return [createdOrder];
+          }) as never),
+        );
+        restorers.push(stubMethod(Order, "findOne", (async () => null) as never));
 
-      const order = await createOrderForUser(
-        "user-1",
-        "buyer@example.com",
-        {
-          items: [
-            { productId: "prod-1", variantId: "var-black-s", qty: 1, size: "S", color: "Black" },
-            { productId: "prod-1", variantId: "var-white-m", qty: 1, size: "M", color: "White" },
-          ],
-          shippingAddressId: "addr-1",
-          paymentMethod: "credit_card",
-        },
-        {
-          shippingResolver: async () => ({ fee: 49, label: "Rs.49", reason: "Standard shipping" }),
-        },
-      );
+        const order = await createOrderForUser(
+          "user-1",
+          "buyer@example.com",
+          {
+            items: [
+              { productId: "prod-1", variantId: "var-black-s", qty: 1, size: "S", color: "Black" },
+              { productId: "prod-1", variantId: "var-white-m", qty: 1, size: "M", color: "White" },
+            ],
+            shippingAddressId: "addr-1",
+            paymentMethod: "credit_card",
+          },
+          {
+            shippingResolver: async () => ({ fee: 49, label: "Rs.49", reason: "Standard shipping" }),
+          },
+        );
 
-      assert.equal(createdOrder.items[0].variantId, "var-black-s");
-      assert.equal(createdOrder.items[0].discountPrice, 2799);
-      assert.equal(createdOrder.items[0].price, 3399);
-      assert.equal(createdOrder.items[1].variantId, "var-white-m");
-      assert.equal(createdOrder.items[1].discountPrice, 2999);
-      assert.equal(createdOrder.items[1].price, 3499);
-      assert.equal(order.subtotal, 5798);
-      assert.equal(order.total, 5847);
-    } finally {
-      restoreAll(restorers);
-    }
-  });
+        assert.equal(createdOrder.items[0].variantId, "var-black-s");
+        assert.equal(createdOrder.items[0].discountPrice, 2799);
+        assert.equal(createdOrder.items[0].price, 3399);
+        assert.equal(createdOrder.items[1].variantId, "var-white-m");
+        assert.equal(createdOrder.items[1].discountPrice, 2999);
+        assert.equal(createdOrder.items[1].price, 3499);
+        assert.equal(order.subtotal, 5798);
+        assert.equal(order.total, 5847);
+      } finally {
+        restoreAll(restorers);
+      }
+    },
+  );
 
   await run("checkout validation reserves repeated variant quantities across cart lines", async () => {
     const restorers: Array<() => void> = [];

@@ -1,3 +1,4 @@
+import { bindPayment } from "@/lib/services/payment.service";
 import { z } from "zod";
 import { apiSuccess } from "@/lib/api";
 import { withVerifiedUser } from "@/lib/api-helpers";
@@ -13,19 +14,30 @@ export const POST = withVerifiedUser(async (request, { user }) => {
     await connectDB();
 
     const order = await Order.findById(orderId).populate("user", "name email");
-    if (!order || order.user._id.toString() !== user.id || order.paymentStatus !== "pending") {
+    if (
+      !order ||
+      order.user._id.toString() !== user.id ||
+      order.paymentMethod === "cod" ||
+      order.stripePaymentIntentId ||
+      order.paymentStatus !== "pending" ||
+      order.orderStatus !== "pending" ||
+      order.inventoryState === "released" ||
+      (order.holdUntil && order.holdUntil <= new Date())
+    ) {
       return Response.json({ success: false, message: "Invalid order" }, { status: 400 });
     }
 
-    const rzpOrder = await getRazorpay().orders.create({
-      amount: Math.round(order.total * 100),
-      currency: "INR",
-      receipt: order.orderNumber,
-      notes: { orderId: order._id.toString() },
-    });
+    const rzpOrder = order.razorpayOrderId
+      ? await getRazorpay().orders.fetch(order.razorpayOrderId)
+      : await getRazorpay().orders.create({
+          amount: Math.round(order.total * 100),
+          currency: "INR",
+          receipt: order.orderNumber,
+          notes: { orderId: order._id.toString() },
+        });
 
-    order.razorpayOrderId = rzpOrder.id;
-    await order.save();
+    if (!order.razorpayOrderId && !(await bindPayment(orderId, "razorpay", rzpOrder.id)))
+      return Response.json({ message: "Checkout changed. Reload your order." }, { status: 409 });
 
     return apiSuccess({
       rzpOrderId: rzpOrder.id,
@@ -36,8 +48,8 @@ export const POST = withVerifiedUser(async (request, { user }) => {
       customerName: order.user.name,
       customerEmail: order.user.email,
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to create Razorpay order";
+  } catch {
+    const message = "Failed to create Razorpay order";
     return Response.json({ success: false, message }, { status: 400 });
   }
 });

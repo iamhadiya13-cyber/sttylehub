@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { matchesTotal } from "@/lib/payment-proof";
 import mongoose from "mongoose";
 import { sendEmail } from "@/lib/email";
 import { orderConfirmationEmail, orderStatusEmail } from "@/lib/emails/templates";
@@ -133,12 +135,7 @@ async function consumeCouponForOrder(
   }
 }
 
-function buildVariantReservationKey(
-  productId: string,
-  variantId?: string,
-  size?: string,
-  color?: string,
-) {
+function buildVariantReservationKey(productId: string, variantId?: string, size?: string, color?: string) {
   if (variantId) {
     return `${productId}::${variantId}`;
   }
@@ -154,9 +151,7 @@ function isTransactionSupportError(error: unknown) {
   );
 }
 
-async function withOptionalTransaction<T>(
-  work: (session?: mongoose.ClientSession) => Promise<T>,
-) {
+async function withOptionalTransaction<T>(work: (session?: mongoose.ClientSession) => Promise<T>) {
   const session = await mongoose.startSession();
   try {
     let result: T | undefined;
@@ -170,11 +165,12 @@ async function withOptionalTransaction<T>(
         return result;
       }
     } catch (error) {
-      if (!isTransactionSupportError(error)) {
+      if (process.env.NODE_ENV === "production" || !isTransactionSupportError(error)) {
         throw error;
       }
     }
 
+    if (process.env.NODE_ENV === "production") throw new Error("Transaction did not complete");
     return await work();
   } finally {
     await session.endSession();
@@ -391,10 +387,7 @@ export async function validateOrderItemsForUser(
       color: resolvedColor,
       price: currentPrice,
       discountPrice: currentDiscountPrice,
-      image:
-        variant.image ||
-        product.colorImages?.get?.(resolvedColor)?.[0] ||
-        product.images[0],
+      image: variant.image || product.colorImages?.get?.(resolvedColor)?.[0] || product.images[0],
       seller: product.seller,
       category: product.category,
     });
@@ -519,9 +512,11 @@ export async function createOrderForUser(
   const shipping = await (options?.shippingResolver || calculateShipping)(subtotal, userId);
   const shippingCharge = shipping.fee;
   const total = Math.max(0, subtotal - discount + shippingCharge);
-  const orderNumber = `SH${Date.now().toString(36).toUpperCase()}`;
+  const nextNumber = () =>
+    "SH" + Date.now().toString(36).toUpperCase() + "-" + randomBytes(6).toString("hex").toUpperCase();
   const orderPayload = {
-    orderNumber,
+    inventoryState: payload.paymentMethod === "cod" ? "committed" : "held",
+    holdUntil: payload.paymentMethod === "cod" ? undefined : new Date(Date.now() + 30 * 60_000),
     idempotencyKey,
     user: userId,
     items: items.map(({ category, ...item }) => item),
@@ -548,63 +543,80 @@ export async function createOrderForUser(
     ],
   };
 
-  const result = await withOptionalTransaction(async (session) => {
-    const existingQuery = Order.findOne({ idempotencyKey });
-    const existingOrder =
-      session && typeof existingQuery === "object" && existingQuery !== null && "session" in existingQuery
-        ? await existingQuery.session(session)
-        : await existingQuery;
-    if (existingOrder) {
-      return { order: existingOrder, alreadyExisted: true as const };
-    }
+  const attempt = () =>
+    withOptionalTransaction(async (session) => {
+      const existingQuery = Order.findOne({ idempotencyKey, user: userId });
+      const existingOrder =
+        session && typeof existingQuery === "object" && existingQuery !== null && "session" in existingQuery
+          ? await existingQuery.session(session)
+          : await existingQuery;
+      if (existingOrder) {
+        return { order: existingOrder, alreadyExisted: true as const };
+      }
 
-    if (couponId) {
-      const couponDoc = await Coupon.findById(couponId).select("_id perUserLimit");
-      if (!couponDoc) {
-        throw new ServiceError("Coupon is no longer valid", 400, {
-          code: "INVALID_COUPON",
+      if (couponId) {
+        const couponDoc = await Coupon.findById(couponId).select("_id perUserLimit");
+        if (!couponDoc) {
+          throw new ServiceError("Coupon is no longer valid", 400, {
+            code: "INVALID_COUPON",
+          });
+        }
+        await assertCouponPerUserLimitAvailable({
+          coupon: couponDoc,
+          userId,
+          session,
         });
       }
-      await assertCouponPerUserLimitAvailable({
-        coupon: couponDoc,
-        userId,
-        session,
-      });
+
+      const createdOrders = await Order.create([{ ...orderPayload, orderNumber: nextNumber() }], { session });
+      const createdOrder = createdOrders[0];
+
+      if (couponId) {
+        await consumeCouponForOrder(
+          {
+            couponId,
+            userId,
+            orderId: createdOrder._id.toString(),
+            code: couponCode,
+            discountAmount: discount,
+          },
+          session,
+        );
+      }
+
+      {
+        await applyOrderInventoryDeductions(
+          items.map((item) => ({
+            product: item.product.toString(),
+            variantId: item.variantId,
+            size: item.size,
+            color: item.color,
+            qty: item.qty,
+          })),
+          session,
+        );
+      }
+
+      return { order: createdOrder, alreadyExisted: false as const };
+    });
+
+  let result: Awaited<ReturnType<typeof attempt>>;
+  for (let i = 0; ; i++) {
+    try {
+      result = await attempt();
+      break;
+    } catch (error) {
+      if (
+        i >= 2 ||
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== 11000 ||
+        !("keyPattern" in error) ||
+        !(error.keyPattern as Record<string, unknown>)?.orderNumber
+      )
+        throw error;
     }
-
-    const createdOrders = await Order.create([orderPayload], { session });
-    const createdOrder = createdOrders[0];
-
-    if (couponId) {
-      await consumeCouponForOrder(
-        {
-          couponId,
-          userId,
-          orderId: createdOrder._id.toString(),
-          code: couponCode,
-          discountAmount: discount,
-        },
-        session,
-      );
-    }
-
-    if (payload.paymentMethod === "cod") {
-      await applyOrderInventoryDeductions(
-        items.map((item) => ({
-          product: item.product.toString(),
-          variantId: item.variantId,
-          size: item.size,
-          color: item.color,
-          qty: item.qty,
-        })),
-        session,
-      );
-
-    }
-
-    return { order: createdOrder, alreadyExisted: false as const };
-  });
-
+  }
   if (payload.paymentMethod === "cod") {
     if (!result.alreadyExisted && userDoc?.email) {
       try {
@@ -636,8 +648,8 @@ export async function createOrderForUser(
             userDoc.name,
           ),
         });
-      } catch (emailError) {
-        console.error("Order confirmation email failed:", emailError);
+      } catch {
+        console.error("Order confirmation email failed");
       }
     }
   }
@@ -650,70 +662,172 @@ export async function createOrderForUser(
   return Object.assign(result.order, { alreadyExisted: result.alreadyExisted });
 }
 
-export async function confirmOrderPayment(
-  orderId: string,
-  options?: {
-    paymentStatus?: "pending" | "paid" | "failed" | "refunded";
-    orderStatus?: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
-    razorpayPaymentId?: string;
-  },
-) {
-  const order = await withOptionalTransaction(async (session) => {
-    const orderQuery = Order.findById(orderId);
-    const orderDoc = session ? await orderQuery.session(session) : await orderQuery;
-    if (!orderDoc) {
-      throw new ServiceError("Order not found", 404, { code: "ORDER_NOT_FOUND" });
+// Read and transition the order inside the same transaction as every stock write.
+// Legacy unpaid online orders never held stock. Legacy COD and paid orders did.
+async function releaseStock(order: InstanceType<typeof Order>, session?: mongoose.ClientSession) {
+  if (order.inventoryState === "released") return;
+  if (order.inventoryState || order.paymentMethod === "cod" || order.paymentStatus === "paid") {
+    for (const item of order.items) {
+      if (!item.variantId) throw new ServiceError("Missing inventory reference", 409);
+      const result = await Product.updateOne(
+        { _id: item.product, "variants._id": item.variantId },
+        { $inc: { "variants.$.stock": item.qty, totalStock: item.qty, totalSold: -item.qty } },
+        { session },
+      );
+      if (!result.matchedCount) throw new ServiceError("Inventory reconciliation required", 409);
     }
+  }
+  order.inventoryState = "released";
+  order.holdUntil = undefined;
+}
 
-    if (orderDoc.paymentStatus === "paid") {
-      return orderDoc;
-    }
-
-    orderDoc.paymentStatus = options?.paymentStatus || "paid";
-    orderDoc.orderStatus = options?.orderStatus || "confirmed";
-    if (options?.razorpayPaymentId) {
-      orderDoc.razorpayPaymentId = options.razorpayPaymentId;
-    }
-    await orderDoc.save(session ? { session } : undefined);
-
-    await applyOrderInventoryDeductions(
-      orderDoc.items.map((item: OrderItemDocument) => ({
-        product: item.product.toString(),
-        variantId: item.variantId,
-        size: item.size,
-        color: item.color,
-        qty: item.qty,
-      })),
-      session,
-    );
-
-    if (orderDoc.coupon) {
-      const couponDoc = await Coupon.findById(orderDoc.coupon).select("code");
-      if (couponDoc) {
-        await consumeCouponForOrder(
-          {
-            couponId: couponDoc._id.toString(),
-            userId: orderDoc.user.toString(),
-            orderId: orderDoc._id.toString(),
-            code: couponDoc.code,
-            discountAmount: orderDoc.discount || 0,
-          },
-          session,
-        );
-      }
-    }
-    return orderDoc;
-  });
-
+async function refreshStock() {
   await Promise.all([
     invalidateCache("admin:dashboard", "admin:analytics"),
     bumpCacheVersion("products:catalog"),
     bumpCacheVersion("products:detail"),
   ]);
-
-  return order;
 }
 
+export async function cancelPendingOrder(id: string, user: string, reason: string) {
+  const result = await withOptionalTransaction(async (session) => {
+    const order = await Order.findById(id).session(session ?? null);
+    if (!order || String(order.user) !== user || order.orderStatus !== "pending")
+      throw new ServiceError("Unable to cancel order", 409);
+    await releaseStock(order, session);
+    order.orderStatus = "cancelled";
+    order.cancelledBy = "customer";
+    order.cancelledAt = new Date();
+    order.cancelReason = reason;
+    order.statusHistory.push({ status: "cancelled", timestamp: new Date(), note: reason, updatedBy: user });
+    await order.save({ session });
+    return order;
+  });
+  await refreshStock();
+  return result;
+}
+
+type Settlement = {
+  paymentStatus?: "paid" | "failed";
+  orderStatus?: "confirmed";
+  razorpayPaymentId?: string;
+  provider?: "razorpay" | "stripe";
+  reference?: string;
+  amount?: number;
+  currency?: string;
+  expiry?: boolean;
+};
+
+export async function settlePayment(orderId: string, options: Settlement = {}) {
+  const transition = (legacyUnavailable = false) =>
+    withOptionalTransaction(async (session) => {
+      const query = Order.findById(orderId);
+      const orderDoc = session ? await query.session(session) : await query;
+      if (!orderDoc) throw new ServiceError("Order not found", 404);
+      const unchanged = { order: orderDoc, changed: false };
+      if (options.provider) {
+        const reference =
+          options.provider === "razorpay" ? orderDoc.razorpayOrderId : orderDoc.stripePaymentIntentId;
+        if (!options.reference || reference !== options.reference || orderDoc.paymentMethod === "cod")
+          throw new ServiceError("Payment reference mismatch", 400);
+      }
+      if (["paid", "refunded"].includes(orderDoc.paymentStatus) || orderDoc.refundRequired) return unchanged;
+      const expired = orderDoc.holdUntil && orderDoc.holdUntil.getTime() <= Date.now();
+      if (options.expiry && (!expired || orderDoc.inventoryState !== "held")) return unchanged;
+      if (options.paymentStatus === "failed") {
+        if (orderDoc.paymentStatus !== "pending" || orderDoc.orderStatus === "cancelled") return unchanged;
+        await releaseStock(orderDoc, session);
+        orderDoc.paymentStatus = "failed";
+        orderDoc.orderStatus = "cancelled";
+        orderDoc.cancelledAt = new Date();
+        orderDoc.cancelReason = options.expiry ? "Payment window expired" : "Payment failed";
+        orderDoc.statusHistory?.push({
+          status: "cancelled",
+          note: orderDoc.cancelReason,
+          timestamp: new Date(),
+        });
+      } else {
+        if (options.razorpayPaymentId) orderDoc.razorpayPaymentId = options.razorpayPaymentId;
+        const mismatch =
+          options.provider && !matchesTotal(orderDoc.total, options.amount!, options.currency!);
+        const unavailable =
+          legacyUnavailable ||
+          expired ||
+          orderDoc.inventoryState === "released" ||
+          orderDoc.orderStatus === "cancelled" ||
+          orderDoc.paymentStatus === "failed";
+        if (mismatch || unavailable) {
+          await releaseStock(orderDoc, session);
+          orderDoc.refundRequired = true;
+          orderDoc.refundReason = mismatch ? "payment_mismatch" : "stock_released";
+          orderDoc.paymentStatus = mismatch ? "failed" : "paid";
+          orderDoc.orderStatus = "cancelled";
+          orderDoc.cancelledAt ??= new Date();
+        } else {
+          const legacy = !orderDoc.inventoryState;
+          if (legacy) await applyOrderInventoryDeductions(orderDoc.items, session);
+          orderDoc.inventoryState = "committed";
+          orderDoc.holdUntil = undefined;
+          orderDoc.paymentStatus = "paid";
+          orderDoc.orderStatus = "confirmed";
+          if (legacy && orderDoc.coupon) {
+            const couponDoc = await Coupon.findById(orderDoc.coupon).select("code");
+            if (couponDoc) {
+              await consumeCouponForOrder(
+                {
+                  couponId: couponDoc._id.toString(),
+                  userId: orderDoc.user.toString(),
+                  orderId: orderDoc._id.toString(),
+                  code: couponDoc.code,
+                  discountAmount: orderDoc.discount || 0,
+                },
+                session,
+              );
+            }
+          }
+        }
+      }
+      await orderDoc.save({ session });
+      return { order: orderDoc, changed: true };
+    });
+  const outcome = await transition().catch((error) => {
+    // A legacy unpaid order has no hold. The first transaction has rolled back
+    // all partial line writes before we record the captured money for refund.
+    if (
+      options.paymentStatus === "paid" &&
+      error instanceof Error &&
+      /^(Insufficient stock for variant|Product not found|Variant unavailable)/.test(error.message)
+    )
+      return transition(true);
+    throw error;
+  });
+  if (outcome.changed) {
+    if (outcome.order.refundRequired) console.error("PAYMENT_REFUND_REQUIRED", String(outcome.order._id));
+    await refreshStock();
+  }
+  return outcome;
+}
+
+export async function confirmOrderPayment(orderId: string, options?: Settlement) {
+  return (await settlePayment(orderId, options)).order;
+}
+
+export async function expireHolds() {
+  const orders = await Order.find({
+    inventoryState: "held",
+    paymentStatus: "pending",
+    holdUntil: { $lte: new Date() },
+  })
+    .select("_id")
+    .sort({ holdUntil: 1 })
+    .limit(100);
+  let count = 0;
+  for (const order of orders) {
+    const result = await settlePayment(String(order._id), { paymentStatus: "failed", expiry: true });
+    if (result.changed) count++;
+  }
+  return count;
+}
 export async function updateOrderStatusAsAdmin(
   orderId: string,
   adminUserId: string,
@@ -723,38 +837,45 @@ export async function updateOrderStatusAsAdmin(
     throw new ServiceError("Tracking number is required for shipped orders", 400);
   }
 
-  const order = await Order.findById(orderId);
-  if (!order) {
-    throw new ServiceError("Order not found", 404);
-  }
+  const order = await withOptionalTransaction(async (session) => {
+    const order = await Order.findById(orderId).session(session ?? null);
+    if (!order) {
+      throw new ServiceError("Order not found", 404);
+    }
 
-  if (!canTransition(order.orderStatus, payload.status)) {
-    throw new ServiceError(`Cannot change order from ${order.orderStatus} to ${payload.status}`, 400);
-  }
+    if (!canTransition(order.orderStatus, payload.status)) {
+      throw new ServiceError(`Cannot change order from ${order.orderStatus} to ${payload.status}`, 400);
+    }
 
-  order.orderStatus = payload.status;
-  if (payload.trackingNumber) order.trackingNumber = payload.trackingNumber;
-  if (payload.carrier) order.carrier = payload.carrier;
-  if (payload.status === "delivered" && !order.deliveredAt) {
-    order.deliveredAt = new Date();
-  }
-  if (payload.status === "cancelled") {
-    order.cancelledAt = new Date();
-    order.cancelledBy = "admin";
-  }
-  order.statusHistory = [
-    ...(order.statusHistory || []),
-    {
-      status: payload.status,
-      timestamp: new Date(),
-      note:
-        payload.status === "shipped" && payload.trackingNumber
-          ? `Shipped via ${payload.carrier || "courier"} (${payload.trackingNumber})`
-          : "",
-      updatedBy: adminUserId,
-    },
-  ];
-  await order.save();
+    if (payload.status !== "cancelled" && order.paymentMethod !== "cod" && order.paymentStatus !== "paid")
+      throw new ServiceError("Payment not collected", 409);
+    order.orderStatus = payload.status;
+    if (payload.trackingNumber) order.trackingNumber = payload.trackingNumber;
+    if (payload.carrier) order.carrier = payload.carrier;
+    if (payload.status === "delivered" && !order.deliveredAt) {
+      order.deliveredAt = new Date();
+    }
+    if (payload.status === "cancelled") {
+      await releaseStock(order, session);
+      if (order.paymentStatus === "paid") order.refundRequired = true;
+      order.cancelledAt = new Date();
+      order.cancelledBy = "admin";
+    }
+    order.statusHistory = [
+      ...(order.statusHistory || []),
+      {
+        status: payload.status,
+        timestamp: new Date(),
+        note:
+          payload.status === "shipped" && payload.trackingNumber
+            ? `Shipped via ${payload.carrier || "courier"} (${payload.trackingNumber})`
+            : "",
+        updatedBy: adminUserId,
+      },
+    ];
+    await order.save({ session });
+    return order;
+  });
   await createAuditLog({
     actorId: adminUserId,
     actorRole: "admin",
@@ -778,8 +899,8 @@ export async function updateOrderStatusAsAdmin(
         subject: `Your order is ${payload.status}`,
         html: orderStatusEmail(order, payload.status),
       });
-    } catch (emailError) {
-      console.error("Order status email failed:", emailError);
+    } catch {
+      console.error("Order status email failed");
     }
   }
   await Promise.all([

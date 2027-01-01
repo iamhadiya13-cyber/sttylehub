@@ -11,7 +11,13 @@ export const POST = withVerifiedUser(async (request, { user }) => {
     const { orderId } = schema.parse(await request.json());
     await connectDB();
     const order = await Order.findOneAndUpdate(
-      { _id: orderId, user: user.id, paymentMethod: "cod", paymentStatus: "pending" },
+      {
+        _id: orderId,
+        user: user.id,
+        paymentMethod: "cod",
+        orderStatus: "confirmed",
+        paymentStatus: "pending",
+      },
       { paymentStatus: "pending", orderStatus: "confirmed" },
       { new: true },
     );
@@ -19,8 +25,8 @@ export const POST = withVerifiedUser(async (request, { user }) => {
       return Response.json({ success: false, message: "Order not found" }, { status: 404 });
     }
     return apiSuccess({ orderId: order?.id, paymentStatus: "pending" }, "Cash on delivery order confirmed");
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to confirm COD order";
+  } catch {
+    const message = "Failed to confirm COD order";
     return Response.json({ success: false, message }, { status: 400 });
   }
 });

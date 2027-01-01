@@ -80,7 +80,12 @@ const OrderSchema = new Schema(
     shippingAddress: { type: ShippingAddressSchema, required: true },
     paymentMethod: { type: String, enum: ["upi", "credit_card", "cod"], required: true },
     paymentDetails: { type: PaymentDetailsSchema, default: null },
-    paymentStatus: { type: String, enum: ["pending", "paid", "failed", "refunded"], default: "pending", index: true },
+    paymentStatus: {
+      type: String,
+      enum: ["pending", "paid", "failed", "refunded"],
+      default: "pending",
+      index: true,
+    },
     orderStatus: {
       type: String,
       enum: ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled", "returned"],
@@ -92,6 +97,10 @@ const OrderSchema = new Schema(
     shippingCharge: { type: Number, default: 0, min: 0 },
     total: { type: Number, required: true, min: 0 },
     coupon: { type: Schema.Types.ObjectId, ref: "Coupon", default: null },
+    inventoryState: { type: String, enum: ["held", "committed", "released"] },
+    holdUntil: Date,
+    refundRequired: { type: Boolean, default: false, index: true },
+    refundReason: String,
     razorpayOrderId: { type: String, default: null },
     razorpayPaymentId: { type: String, default: null },
     stripePaymentIntentId: { type: String, default: null },
@@ -107,6 +116,9 @@ const OrderSchema = new Schema(
   { timestamps: true },
 );
 
+OrderSchema.index({ inventoryState: 1, paymentStatus: 1, holdUntil: 1 });
+OrderSchema.index({ razorpayOrderId: 1 });
+OrderSchema.index({ stripePaymentIntentId: 1 });
 OrderSchema.index({ createdAt: -1 });
 
 export type OrderDocument = InferSchemaType<typeof OrderSchema>;

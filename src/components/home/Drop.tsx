@@ -221,7 +221,7 @@ export default function Drop({
       return;
     }
     choose(i);
-    setSize("");
+    setSize(collection[i].group === "Accessories" ? "One size" : "");
     setPanel("Product");
   }
   function chooseTone(i: number, c: Tone) {
@@ -569,22 +569,29 @@ export default function Drop({
                   {row(4)}
                 </>
               )}
-              <p>
-                {panel === "Product"
-                  ? "Select size"
-                  : "Select a size for both pieces"}
-              </p>
-              <div className="sizes">
-                {["S", "M", "L", "XL"].map((s) => (
-                  <button
-                    key={s}
-                    aria-pressed={size === s}
-                    onClick={() => setSize(s)}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+              {panel === "Product" && selected.group === "Accessories" ? (
+                <p>One size</p>
+              ) : (
+                <>
+                  {" "}
+                  <p>
+                    {panel === "Product"
+                      ? "Select size"
+                      : "Select a size for both pieces"}
+                  </p>
+                  <div className="sizes">
+                    {["S", "M", "L", "XL"].map((s) => (
+                      <button
+                        key={s}
+                        aria-pressed={size === s}
+                        onClick={() => setSize(s)}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <button
                 className="blackBtn"
                 disabled={!size}

@@ -1,4 +1,5 @@
 export const colors = {
+  Indigo: "#2f3f5c",
   Olive: "#626044",
   Black: "#232220",
   Sand: "#cdbba4",
@@ -23,6 +24,7 @@ type Piece = {
   description: string;
   fit: string;
   pairing: string;
+  tonePhotos?: boolean;
 };
 // Keep these IDs and their order stable for the existing preview bag.
 export const collection: Piece[] = [
@@ -181,6 +183,102 @@ export const collection: Piece[] = [
     fit: "High waist · Midi length",
     pairing: "shirt",
   },
+  {
+    id: "blazer",
+    name: "Unstructured Linen Blazer",
+    price: 4499,
+    tones: ["Sand", "Ivory", "Black"],
+    group: "Layers",
+    fit: "Soft shoulder · Hip length",
+    pairing: "trousers",
+    description:
+      "A soft shoulder lets the linen fall straight to the hip. Notched lapels frame the two-button front, with a patch pocket on either side.",
+    tonePhotos: true,
+  },
+  {
+    id: "camp",
+    name: "Camp Collar Shirt",
+    price: 1999,
+    tones: ["Ivory", "Olive", "Espresso"],
+    group: "Shirts",
+    fit: "Boxy fit · Open collar",
+    pairing: "bermuda",
+    description:
+      "An open collar lies flat against the linen. Short sleeves and a straight hem give the shirt a boxy cut.",
+    tonePhotos: true,
+  },
+  {
+    id: "jean",
+    name: "Straight Leg Jean",
+    price: 2999,
+    tones: ["Indigo", "Black", "Ivory"],
+    group: "Pants",
+    fit: "Mid rise · Straight leg",
+    pairing: "classic",
+    description:
+      "Mid-rise denim sits just below the waist. The leg runs straight from the thigh to a full-length hem.",
+    tonePhotos: true,
+  },
+  {
+    id: "bermuda",
+    name: "Tailored Bermuda Short",
+    price: 1899,
+    tones: ["Taupe", "Sand", "Black"],
+    group: "Shorts",
+    fit: "Pleated front · Knee length",
+    pairing: "camp",
+    description:
+      "A front pleat on each side gives the twill room through the thigh. The legs fall straight to the knee.",
+    tonePhotos: true,
+  },
+  {
+    id: "shirtdress",
+    name: "Poplin Shirt Dress",
+    price: 3499,
+    tones: ["Ivory", "Blue Stripe", "Black"],
+    group: "Dresses",
+    fit: "Belted waist · Midi length",
+    pairing: "tote",
+    description:
+      "A pointed collar and a row of buttons run down the front of this poplin dress. Tie the matching belt at the waist or wear the skirt loose.",
+    tonePhotos: true,
+  },
+  {
+    id: "cardigan",
+    name: "Cotton Cable Cardigan",
+    price: 2799,
+    tones: ["Ivory", "Stone", "Espresso"],
+    group: "Layers",
+    fit: "Relaxed fit · Ribbed cuffs",
+    pairing: "skirt",
+    description:
+      "Cotton cables run down the body and sleeves. Ribbed cuffs gather the loose sleeves at the wrist.",
+    tonePhotos: true,
+  },
+  {
+    id: "widetrouser",
+    name: "Wide Linen Trouser",
+    price: 2699,
+    tones: ["Ivory", "Sand", "Black"],
+    group: "Pants",
+    fit: "High waist · Wide leg",
+    pairing: "cardigan",
+    description:
+      "A high waistband sits flat against the body. Wide linen legs fall in long folds to the hem.",
+    tonePhotos: true,
+  },
+  {
+    id: "tote",
+    name: "Canvas Market Tote",
+    price: 1299,
+    tones: ["Sand", "Olive", "Black"],
+    group: "Accessories",
+    fit: "One size · Reinforced handles",
+    pairing: "shirtdress",
+    description:
+      "A wide base gives the cotton canvas bag its shape. Reinforced handles extend down the sides and sit over the shoulder.",
+    tonePhotos: true,
+  },
 ];
 export const price = (amount: number) => "₹" + amount.toLocaleString("en-IN");
 export const photo = (name: string) => "/drop/" + name + ".webp";
@@ -191,7 +289,7 @@ export const productUrl = (index: number, tone: Tone) =>
   "?color=" +
   encodeURIComponent(tone);
 export const edits: Record<string, number[]> = {
-  men: [11, 12, 9, 5, 1, 0, 7, 3, 8],
-  women: [10, 13, 11, 12, 9, 6, 4, 1, 2, 8, 3],
+  men: [11, 12, 9, 5, 1, 0, 7, 3, 8, 14, 15, 16, 17, 21],
+  women: [10, 13, 11, 12, 9, 6, 4, 1, 2, 8, 3, 14, 18, 19, 20, 16, 21],
   off: [3, 7, 8, 1],
 };

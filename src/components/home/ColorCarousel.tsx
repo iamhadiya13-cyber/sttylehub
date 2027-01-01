@@ -68,7 +68,8 @@ export default function ColorCarousel({
     function rotate(event: WheelEvent) {
       if (event.ctrlKey || event.metaKey || event.defaultPrevented) return;
       const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      const delta = horizontal ? event.deltaX : event.deltaY;
+      if (!horizontal) return;
+      const delta = event.deltaX;
       if (!delta) return;
       const now = performance.now();
       const gesture = wheel.current;
@@ -79,9 +80,7 @@ export default function ColorCarousel({
         gesture.changed = -Infinity;
         gesture.direction = Math.sign(delta);
       }
-      // Release sustained vertical scrolling to the page after one change.
       const elapsed = now - gesture.changed;
-      if (!horizontal && Number.isFinite(elapsed) && elapsed > 200) return;
       if (event.cancelable) event.preventDefault();
       if (Number.isFinite(elapsed)) return;
       const unit =

@@ -28,7 +28,7 @@
   background:
     linear-gradient(90deg, #21180ff5 5%, #302319aa 40%, #1d160d15),
     url("/drop/fabric.webp") right 43%/76% auto no-repeat;
-  animation: fieldReveal 1.2s ease-out;
+  animation: fieldReveal 0.75s ease-out;
 }
 .drop .collectionIntro h1 {
   font-size: clamp(46px, 5.7vw, 112px);
@@ -114,8 +114,29 @@
   padding: 2% 8% 5%;
   perspective: 900px;
 }
-.pieces .cutout:hover img {
-  transform: rotateY(-12deg) scale(1.06) translateY(-1%);
+.drop .pieces .garment {
+  transition: transform 0.25s cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.pieces article:hover .cutout img {
+  transform: scale(1.025);
+}
+.pieces .caption a {
+  position: relative;
+}
+.pieces .caption a:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.25s cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+.pieces article:is(:hover, :focus-within) .caption a:after {
+  transform: scaleX(1);
 }
 .pieces .wish {
   position: absolute;
@@ -140,9 +161,7 @@
     serif;
   letter-spacing: -0.025em;
 }
-.pieces .caption a:hover {
-  text-decoration: underline;
-}
+
 .drop .pieces .tones {
   margin: 5px 0 0 -6px;
 }
@@ -345,27 +364,23 @@
   height: 82%;
   cursor: zoom-in;
   transition:
-    translate 0.54s cubic-bezier(0.22, 0.8, 0.25, 1),
-    scale 0.54s cubic-bezier(0.22, 0.8, 0.25, 1),
-    rotate 0.54s,
-    opacity 0.42s;
+    transform 0.64s cubic-bezier(0.22, 0.8, 0.25, 1),
+    opacity 0.54s ease-out;
 }
 .colourPiece[data-slot="centre"] {
   z-index: 3;
 }
 .drop .colourPiece:is([data-slot="left"], [data-slot="right"]) {
   opacity: 0.39;
-  scale: 0.56;
+  --side-size: 0.56;
   cursor: pointer;
   z-index: 2;
 }
 .colourPiece[data-slot="left"] {
-  translate: -69% -3%;
-  rotate: y 23deg;
+  transform: translate(-69%, -3%) rotateY(23deg) scale(var(--side-size));
 }
 .colourPiece[data-slot="right"] {
-  translate: 69% -3%;
-  rotate: y -23deg;
+  transform: translate(69%, -3%) rotateY(-23deg) scale(var(--side-size));
 }
 .drop
   .colourPiece:is([data-slot="left"], [data-slot="right"]):is(
@@ -373,30 +388,23 @@
     :focus-visible
   ) {
   opacity: 0.7;
-  scale: 0.6;
+  --side-size: 0.6;
 }
 .drop .colourPiece[data-slot="back"],
 .colourOrbit[data-zoom="true"] .colourPiece:not([data-slot="centre"]) {
-  scale: 0.32;
+  transform: scale(0.32);
   opacity: 0;
   pointer-events: none;
   z-index: 0;
 }
-.colourOrbit:after {
-  content: "";
-  position: absolute;
-  inset: auto 29% 8%;
-  height: 3%;
-  background: radial-gradient(ellipse, #392e2255, transparent 69%);
-  filter: blur(5px);
-}
+
 .drop .colourOrbit[data-zoom="true"] [data-slot="centre"] {
-  scale: 1.8;
+  transform: scale(1.8);
   cursor: zoom-out;
 }
 .colourOrbit[data-zoom="true"] img {
   transform-origin: var(--focus, center);
-  scale: 1.24;
+  transform: scale(1.24);
 }
 .colourOrbit[data-zoom="true"]:after {
   display: none;
@@ -426,9 +434,7 @@
 .drop .specs .sizes button,
 .drop .buy .wish {
   border-color: #38271850;
-  transition:
-    background 0.2s,
-    color 0.2s;
+  transition: opacity 0.25s ease-out;
 }
 .drop .specs .sizes button:hover {
   border-color: #33281f;
@@ -458,10 +464,10 @@
   stroke-width: 1.3;
 }
 .drop .pieces article:nth-child(3n + 2) {
-  animation-delay: 0.07s;
+  animation-delay: 0.1s;
 }
 .drop .pieces article:nth-child(3n) {
-  animation-delay: 0.14s;
+  animation-delay: 0.2s;
 }
 .drop [data-base="Espresso"][data-tone="Stone"] {
   filter: grayscale(1) brightness(2.6) contrast(0.6);
@@ -489,7 +495,7 @@
   height: 100%;
   background: #483627;
   transform-origin: left;
-  animation: fieldTimer 5s linear forwards;
+  animation: fieldTimer 5s ease-out forwards;
 }
 @keyframes fieldTimer {
   from {
@@ -522,21 +528,21 @@
   z-index: 12000;
   pointer-events: none;
   background: #f8f5ef;
-  animation: fieldVeil 0.2s ease-out;
+  animation: fieldVeil 0.5s ease-out;
 }
 @keyframes fieldVeil {
   from {
-    background-color: transparent;
+    opacity: 0;
   }
 }
 .drop .specs > * {
-  animation: fieldRise 0.65s 0.18s cubic-bezier(0.22, 0.7, 0.26, 1) backwards;
+  animation: fieldRise 0.65s 0.2s cubic-bezier(0.22, 0.7, 0.26, 1) backwards;
 }
 .drop .specs h1 {
-  animation-delay: 0.24s;
+  animation-delay: 0.1s;
 }
 .drop .specs .piecePrice {
-  animation-delay: 0.3s;
+  animation-delay: 0.2s;
 }
 .drop .specs .buy {
   animation-delay: 0.38s;
@@ -583,4 +589,40 @@ body:has(.productTransit) .drop .detailSheet .colourOrbit,
     font-size: 10px;
     letter-spacing: 0.085em;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop .collectionIntro:before,
+  .drop .pieces .caption a:after {
+    animation: none;
+    transition: none;
+  }
+  .drop .colourOrbit .colourPiece[data-slot="left"] {
+    translate: -69% -3%;
+    scale: 0.56;
+  }
+  .drop .colourOrbit .colourPiece[data-slot="right"] {
+    translate: 69% -3%;
+    scale: 0.56;
+  }
+  .drop .colourOrbit[data-zoom="true"] .colourPiece[data-slot="centre"] {
+    scale: 1.8;
+  }
+}
+
+/* Shorter cuts share the portrait canvas with full-length pieces. */
+.drop
+  .catalogue
+  :is(.cutout, .colourPiece)
+  .garment:is(
+    [data-piece="blazer"],
+    [data-piece="cardigan"],
+    [data-piece="bermuda"],
+    [data-piece="camp"]
+  ) {
+  pointer-events: none;
+  scale: 1.35;
+}
+.drop .catalogue :is(.cutout, .colourPiece) .garment[data-piece="camp"] {
+  scale: 1.51;
 }

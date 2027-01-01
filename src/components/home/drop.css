@@ -401,8 +401,7 @@ body:has(.drop dialog[open]) {
 .drop .garment {
   object-fit: contain;
   transition:
-    filter 0.45s,
-    transform 0.5s;
+    transform .5s cubic-bezier(.22,.8,.25,1);
 }
 .drop [data-tone="Black"] {
   filter: grayscale(1) brightness(0.52) contrast(1.04);

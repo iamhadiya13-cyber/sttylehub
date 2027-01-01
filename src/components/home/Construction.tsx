@@ -11,7 +11,6 @@ const pieces = [
     index: 0,
     label: "Shorts",
     prefix: "",
-    frames: 9,
     details: [
       [
         "Thread",
@@ -34,7 +33,6 @@ const pieces = [
     index: 11,
     label: "Shirt",
     prefix: "shirt-",
-    frames: 8,
     details: [
       [
         "Fabric",
@@ -62,7 +60,6 @@ const pieces = [
     index: 12,
     label: "Trousers",
     prefix: "trousers-",
-    frames: 8,
     details: [
       [
         "Fabric",
@@ -87,6 +84,43 @@ const pieces = [
     ],
   },
 ];
+function Views({ id }: { id: string }) {
+  const front =
+    id === "shirt"
+      ? "stripe"
+      : id === "shorts"
+        ? "turn-0"
+        : id === "trousers"
+          ? "trousers-turn-0"
+          : id;
+  const back =
+    id === "shirt"
+      ? "shirt-turn-4"
+      : id === "shorts"
+        ? "turn-4"
+        : id === "trousers"
+          ? "trousers-turn-4"
+          : "rotation/" + id + "-back";
+  const side = "rotation/" + id + "-side";
+  const both = ["shirt", "shorts", "trousers"].includes(id);
+  return (
+    <>
+      {[front, side, back, both ? "rotation/" + id + "-opposite" : side].map(
+        (name, i) => (
+          <img
+            key={i}
+            alt=""
+            loading="lazy"
+            src={photo(name)}
+            draggable={false}
+            className={i === 0 ? "active" : !both && i === 3 ? "reverse" : ""}
+          />
+        ),
+      )}
+    </>
+  );
+}
+
 type Props = { open: (index: number, image: HTMLImageElement) => void };
 
 export default function Construction({ open }: Props) {
@@ -98,8 +132,12 @@ export default function Construction({ open }: Props) {
     </>
   );
 }
-function Chapter({ chapter, open }: Props & { chapter: number }) {
-  const { index, label, prefix, frames, details } = pieces[chapter];
+function Chapter({
+  chapter,
+  open,
+  productPage,
+}: Props & { chapter: number; productPage?: boolean }) {
+  const { index, label, prefix, details } = pieces[chapter];
   const item = collection[index];
   const root = useRef<HTMLElement>(null);
   const [step, setStep] = useState(0);
@@ -129,33 +167,41 @@ function Chapter({ chapter, open }: Props & { chapter: number }) {
       aria-label={item.name + " design preview"}
     >
       <div className="craftStage">
-        <nav className="craftNav" aria-label="Explore construction">
-          {pieces.map((p, i) => (
-            <a
-              key={p.index}
-              href={"#craft-" + collection[p.index].id}
-              aria-current={i === chapter ? "location" : undefined}
-            >
-              {p.label}
-            </a>
-          ))}
-        </nav>
+        {!productPage && (
+          <nav className="craftNav" aria-label="Explore construction">
+            {pieces.map((p, i) => (
+              <a
+                key={p.index}
+                href={"#craft-" + collection[p.index].id}
+                aria-current={i === chapter ? "location" : undefined}
+              >
+                {p.label}
+              </a>
+            ))}
+          </nav>
+        )}
         <div className="craftIntro">
-          <small>Design preview · 0{chapter + 1}</small>
+          <small>
+            {productPage
+              ? "360° study · " + item.tones[0]
+              : "Design preview · 0" + (chapter + 1)}
+          </small>
           <h2>{item.name}</h2>
-          <button
-            className="under"
-            onClick={() =>
-              open(
-                index,
-                root.current!.querySelector<HTMLImageElement>(
-                  ".turntable img.active",
-                )!,
-              )
-            }
-          >
-            View {label.toLowerCase()} <ArrowUpRight />
-          </button>
+          {!productPage && (
+            <button
+              className="under"
+              onClick={() =>
+                open(
+                  index,
+                  root.current!.querySelector<HTMLImageElement>(
+                    ".turntable > img.active",
+                  )!,
+                )
+              }
+            >
+              View {label.toLowerCase()} <ArrowUpRight />
+            </button>
+          )}
         </div>
         <div
           className="turntable"
@@ -167,17 +213,23 @@ function Chapter({ chapter, open }: Props & { chapter: number }) {
           aria-label={"Rotate " + item.name}
         >
           <canvas aria-hidden="true" />
-          {Array.from({ length: frames }, (_, i) => (
-            <img
-              key={i}
-              alt=""
-              loading="lazy"
-              src={photo(prefix + "turn-" + i)}
-              draggable={false}
-              className={0 === i ? "active" : ""}
-            />
-          ))}
-          <span aria-hidden="true" className="leader" key={step} />
+          <Views id={item.id} />
+          <span aria-hidden="true" className="callout">
+            <i className="craftPin" />
+            <i className="leader" key={step} />
+          </span>
+          <span aria-hidden="true" className="craftLoupe">
+            {details.map(([label], i) => (
+              <img
+                key={label}
+                alt=""
+                loading="lazy"
+                src={photo(prefix + "detail-" + i)}
+                draggable={false}
+                className={step === i ? "on" : ""}
+              />
+            ))}
+          </span>
           <span className="rotateHint">↔ Drag to rotate</span>
         </div>
         <div className="craftNotes">
@@ -196,6 +248,53 @@ function Chapter({ chapter, open }: Props & { chapter: number }) {
             <h3>{details[step][1]}</h3>
             <p>{details[step][2]}</p>
           </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+export function ProductRotation({ product }: { product: number }) {
+  const item = collection[product];
+  const chapter = pieces.findIndex((piece) => piece.index === product);
+  if (chapter !== -1)
+    return <Chapter chapter={chapter} productPage open={() => {}} />;
+  return <Studio key={item.id} product={product} />;
+}
+
+function Studio({ product }: { product: number }) {
+  const item = collection[product];
+  const root = useRef<HTMLElement>(null);
+  const [, setStep] = useState(0);
+  useTurntable(root, item.id, 0, setStep);
+  return (
+    <section
+      ref={root}
+      className="construction studio"
+      id={"craft-" + item.id}
+      aria-label={item.name + " 360° preview"}
+    >
+      <div className="craftStage">
+        <div className="craftIntro">
+          <small>360° study · {item.tones[0]}</small>
+          <h2>{item.name}</h2>
+        </div>
+        <div
+          className="turntable"
+          role="slider"
+          tabIndex={0}
+          aria-valuemin={0}
+          aria-valuemax={360}
+          aria-valuenow={0}
+          aria-label={"Rotate " + item.name}
+        >
+          <canvas aria-hidden="true" />
+          <Views id={item.id} />
+          <span className="rotateHint">↔ Drag to rotate</span>
+        </div>
+        <div className="craftNotes">
+          <small>Design preview</small>
+          <h3>{item.fit.split(" · ")[0]}</h3>
+          <p>{item.description}</p>
         </div>
       </div>
     </section>
